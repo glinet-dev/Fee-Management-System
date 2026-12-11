@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fee matching prototype</title>
+<meta name="claude:search" content="A clickable prototype of a college fee payment matching and reconciliation tool. Switch between operations, finance, student and parent views to review unmatched payments, allocate and approve them, verify cash, report a payment and pay through a family fee card. Looks like a clean admin web app with work queues, ledgers, a reconciliation panel and a phone mock-up.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE: calm, exact finance tool; every number traceable.
+   IDEA: a bank reconciliation ledger that refuses to move a balance without proof.
+   PICTURE: the working app itself: queues, ledgers, a phone fee card.
+   COLOUR and TYPE: white ground, ink, red tab, slate for verified; Inter throughout.
+   LAYOUT: role bar, one hint line, then the working screen; stacks on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10191e);--ink:light-dark(#121212,#e8eef1);--mute:light-dark(#4a5560,#a9b6bd);--line:light-dark(#d9e0e4,#2a3a42);--panel:light-dark(#e3ecf0,#17262d);--card:light-dark(#ffffff,#132027);--red:light-dark(#c40d06,#ff7a6e);--slate:light-dark(#2e6f8e,#86c1dc);--ok:light-dark(#1f6b4a,#74d6a6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.15;margin:0;text-wrap:balance}h2{font-size:clamp(22px,3vw,30px)}h3{font-size:17px;margin-bottom:10px}
+.mute{color:var(--mute)}.small{font-size:14px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;padding:12px max(4vw,16px);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700}.brand::before{content:"";width:12px;height:28px;background:var(--red)}
+.brand span{font-weight:500;color:var(--mute);font-size:14px}
+.roles,.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer}
+button.pri,button[aria-pressed=true]{background:var(--ink);color:var(--bg)}button:disabled{opacity:.45;cursor:not-allowed}
+button.link{border:0;background:none;padding:4px 0;min-height:32px;text-decoration:underline;color:var(--slate)}
+:focus-visible{outline:3px solid var(--slate);outline-offset:2px}
+.hint{background:var(--panel);padding:10px max(4vw,16px);font-size:15px}.hint b{color:var(--red)}
+main{max-width:1240px;margin:0 auto;padding:22px max(4vw,16px) 60px;display:grid;gap:18px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.tile{border:1px solid var(--line);border-radius:10px;padding:12px 14px;background:var(--card)}.tile b{display:block;font-size:clamp(20px,2.4vw,26px);white-space:nowrap}
+.card{border:1px solid var(--line);border-radius:12px;padding:16px;background:var(--card)}
+.grid2{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}.col{display:grid;gap:16px}
+@media(max-width:860px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:15px}
+th{font-size:13px;color:var(--mute);font-weight:600;text-align:left;padding:8px 10px;border-bottom:2px solid var(--line);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{text-align:right;white-space:nowrap}
+tr[data-act]{cursor:pointer}tr[data-act]:hover td{background:var(--panel)}
+.pill{display:inline-block;font-size:13px;font-weight:600;padding:2px 9px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.ok{color:var(--ok)}.warn{color:var(--red)}.wait{color:var(--mute)}.info{color:var(--slate)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px}
+dl.kv{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:6px 12px;margin:0;font-size:15px}dl.kv dt{color:var(--mute)}dl.kv dd{margin:0}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}
+input,select,textarea{font:inherit;font-size:16px;font-weight:400;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+textarea{min-height:76px}form{display:grid;gap:12px}
+.line{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:8px;align-items:end}
+.err{color:var(--red);font-weight:600;margin:0}
+@media(max-width:520px){.line{grid-template-columns:minmax(0,1fr)}}
+.log{list-style:none;margin:0;padding:0;font-size:14px;display:grid;gap:8px}.log li{border-left:3px solid var(--line);padding-left:10px}.log time{color:var(--mute);margin-right:6px}
+.back{justify-self:start}
+.recon{display:grid;gap:6px;font-size:16px}.recon div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:6px 0}.recon div b{white-space:nowrap}
+.mask{position:fixed;inset:0;background:rgb(0 0 0/.45);display:grid;place-items:center;padding:16px;z-index:9}
+.sheet{width:100%;max-width:560px;max-height:90vh;overflow:auto;background:var(--card);border-radius:14px;padding:20px;display:grid;gap:14px}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:10px;max-width:min(560px,92vw);z-index:10;animation:up .25s ease-out}
+@keyframes up{from{opacity:0;transform:translate(-50%,10px)}}
+.phone{max-width:390px;width:100%;margin:0 auto;border:2px solid var(--ink);border-radius:30px;overflow:hidden;background:var(--panel)}
+.phead{background:var(--ink);color:var(--bg);padding:14px 16px}.phead small{display:block;opacity:.8}
+.chat{padding:8px 0 14px;display:grid;gap:2px}
+.bub{max-width:86%;padding:10px 12px;border-radius:12px;margin:6px 12px;font-size:15px;background:var(--card)}
+.bub.you{margin-left:auto;background:var(--slate);color:#fff}
+.addr{font-weight:700;word-break:break-all}
+.qr{width:96px;height:96px;flex:none}
+</style>
+<div id="app"></div>
+<script>
+{
+const fmt=n=>(n<0?'−':'')+'₹'+Math.abs(n).toLocaleString('en-IN');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const STU={S101:{name:'Ananya Kapoor',reg:'2140',guard:'9081'},S102:{name:'Rohan Mehta',reg:'2189',guard:'9874'},S103:{name:'Zara Ali',reg:'4408',guard:'1172'},S104:{name:'Dev Nair',reg:'6622',guard:'5482'}};
+const IDS=Object.keys(STU);
+const COMPS=[{k:'adm',label:'Admission fee',amt:25000,due:'At admission'},{k:'t1',label:'Tuition 1 of 4',amt:30000,due:'15 Jan'},{k:'t2',label:'Tuition 2 of 4',amt:30000,due:'15 Apr'},{k:'t3',label:'Tuition 3 of 4',amt:30000,due:'15 Jul'},{k:'t4',label:'Tuition 4 of 4',amt:30000,due:'15 Oct'}];
+const TOTAL=COMPS.reduce((s,c)=>s+c.amt,0);
+const SL={posted:['Posted','ok'],duplicate:['Duplicate, rejected','wait'],suspense:['Needs review','warn'],split:['Split to confirm','warn'],approval:['Awaiting checker','info'],claim:['Not yet money','wait'],cash:['Not yet money','wait'],linked:['Linked, closed','ok'],reversal:['Reversal applied','ok'],cashdone:['Deposited and posted','ok']};
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const dday=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?`${+m[3]} ${MON[+m[2]-1]}`:esc(s)};
+const now=()=>new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+const pill=s=>{const [l,c]=SL[s]||[s,'wait'];return `<span class="pill ${c}">${l}</span>`};
+const sname=id=>id?`${id} ${STU[id].name}`:'Unknown';
+let st,toastTimer;
+
+function log(who,text,ref){st.audit.unshift({t:now(),who,text,ref})}
+const paid=(stu,k)=>st.alloc.filter(a=>a.stu===stu&&a.k===k).reduce((s,a)=>s+a.amt,0);
+const tx=id=>st.txns.find(t=>t.id===id);
+function guess(payer){const w=(payer||'').toLowerCase().split(/\s+/);const sur=w[w.length-1];const hit=IDS.filter(id=>STU[id].name.toLowerCase().split(' ').pop()===sur);return hit.length===1?hit[0]:null}
+function allocate(stu,amount){const parts=[];let left=amount;for(const c of COMPS){if(left<=0)break;const take=Math.min(c.amt-paid(stu,c.k),left);if(take>0){parts.push({k:c.k,amt:take});left-=take}}if(left>0)parts.push({k:'credit',amt:left});return parts}
+function post(t,lines,method,who){
+  t.status=t.kind==='cash'?'cashdone':'posted';t.lines=lines;t.method=method;
+  for(const l of lines){
+    const parts=allocate(l.stu,l.amt),no='R-'+String(st.seqR++).padStart(4,'0');
+    st.receipts.push({no,txn:t.id,stu:l.stu,amt:l.amt,payer:t.payer,parts,status:'Valid',method,ref:t.utr||t.id});
+    parts.forEach(p=>st.alloc.push({txn:t.id,stu:l.stu,k:p.k,amt:p.amt,rec:no}));
+    log(who,`${t.id}: ${fmt(l.amt)} posted to ${l.stu} (${method}). Receipt ${no} names payer and student.`,t.id);
+    const pr=st.promises.find(p=>p.stu===l.stu&&p.status==='open'&&l.amt>=p.amt);
+    if(pr){pr.status='kept';log('System',`Promise from ${pr.stu}'s payer kept by ${t.id}.`,t.id)}
+  }
+}
+function reverse(t){
+  const o=tx(t.ref),r=st.receipts.find(x=>x.txn===o.id),cn='CN-'+String(st.seqC++).padStart(4,'0');let left=-t.amount;
+  for(const a of st.alloc.filter(a=>a.rec===r.no).reverse()){if(left<=0)break;const take=Math.min(a.amt,left);st.alloc.push({txn:t.id,stu:a.stu,k:a.k,amt:-take,rec:cn});left-=take}
+  r.status='Partially reversed';t.status='reversal';t.stu=r.stu;
+  st.receipts.push({no:cn,txn:t.id,stu:r.stu,amt:t.amount,payer:'Bank reversal',parts:[],status:'Credit note',method:`Reversal of ${o.id}, against ${r.no}`,ref:t.id,credit:true});
+  log('System',`${t.id}: reversal linked to ${o.id}. ${r.stu} owes ${fmt(-t.amount)} more; credit note ${cn} issued; ${r.no} marked partially reversed, not edited.`,t.id);
+}
+function importAll(){
+  const seen={};
+  for(const t of st.txns){
+    if(t.kind==='bank'){
+      if(seen[t.utr]){t.status='duplicate';t.dupOf=seen[t.utr];log('System',`${t.id}: same bank reference as ${t.dupOf}. Rejected as a duplicate: no post, no second receipt.`,t.id);continue}
+      seen[t.utr]=t.id;
+      const ids=t.note.match(/S10[1-4]/g)||[];
+      if(ids.length===1&&t.note.trim()===ids[0]){post(t,[{stu:ids[0],amt:t.amount}],'student ID in payment note','System');continue}
+      if(ids.length>1){const lines=[...t.note.matchAll(/(S10[1-4])\s+(\d+)/g)].map(m=>({stu:m[1],amt:+m[2]}));
+        if(lines.reduce((s,l)=>s+l.amt,0)===t.amount){t.status='split';t.parsed=lines;t.missing='Ops confirmation';log('System',`${t.id}: note read as ${lines.map(l=>l.stu+' '+fmt(l.amt)).join(' + ')}, which adds up. Sent to operations to confirm.`,t.id);continue}}
+      t.status='suspense';t.sug=guess(t.payer);t.missing='Student ID';
+      log('System',`${t.id}: bank-verified but no student ID. Held in suspense${t.sug?`; suggests ${t.sug} on name only (never auto-posts)`:''}.`,t.id);
+    } else if(t.kind==='reversal')reverse(t);
+    else if(t.kind==='claim'){t.status='claim';t.missing='Bank record';log('System',`${t.id}: screenshot claim for ${t.stu}. Not in bank data, so no balance change.`,t.id)}
+    else if(t.kind==='cash'){t.status='cash';t.missing='Student ID, deposit';log('System',`${t.id}: cash reported by a counsellor. Acknowledgement slip only; no receipt until finance verifies the deposit.`,t.id)}
+  }
+}
+function seed(){
+  st={role:'ops',view:'queue',sel:null,tab:'attention',stu:'S103',pstu:'S104',modal:null,toast:'',form:{},pform:null,
+    txns:[
+      {id:'P1',kind:'bank',amount:10000,src:'UPI',payer:'Unregistered sender',note:'S101',utr:'UTR-P1',age:0},
+      {id:'P2',kind:'bank',amount:20000,src:'Bank transfer',payer:'R Mehta',note:'',utr:'UTR-P2',age:2},
+      {id:'P3',kind:'bank',amount:15000,src:'UPI',payer:'Sender on file',note:'S103',utr:'UTR-P3',age:0},
+      {id:'P4',kind:'bank',amount:10000,src:'UPI, second import',payer:'Unregistered sender',note:'S101',utr:'UTR-P1',age:0},
+      {id:'P5',kind:'cash',amount:10000,src:'Cash via counsellor',payer:'Cash via counsellor',note:'',age:0,stu:null},
+      {id:'P6',kind:'bank',amount:30000,src:'Bank transfer',payer:'Family payer',note:'S101 15000 / S104 15000',utr:'UTR-P6',age:0},
+      {id:'P7',kind:'claim',amount:20000,src:'Screenshot upload',payer:'R Mehta (stated)',note:'',utr:'UTR-P2',age:1,stu:'S102'},
+      {id:'P8',kind:'reversal',amount:-5000,src:'Bank reversal',payer:'Bank',note:'Partial reversal of P3',ref:'P3',age:0},
+      {id:'P9',kind:'bank',amount:25000,src:'Bank transfer',payer:'Dev Nair',note:'',utr:'UTR-P9',age:1}],
+    alloc:[],receipts:[],audit:[],tickets:[],promises:[],alerts:[],chat:{},plan:{},seqR:1,seqC:1,seqF:1,seqT:1,seqX:1};
+  importAll();
+}
+function toast(m){st.toast=m;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{st.toast='';render()},4200)}
+
+function matchClaim(c){
+  const b=st.txns.find(t=>t.kind==='bank'&&t.status!=='duplicate'&&t.utr===c.utr&&t.amount===c.amount);
+  if(!b){c.checks=(c.checks||0)+1;log('System',`${c.id}: bank reference not found yet (check ${c.checks} of 3).`,c.id);toast(c.checks>=3?`${c.id} still not in bank data after 3 checks: moved to ops investigation.`:`${c.id}: not in bank data yet. It stays pending and never changes the balance.`);return}
+  if(b.status==='approval'){toast(`${b.id} already has a proposed allocation waiting for a checker. The checker decides.`);return}
+  if(b.status==='posted'){const mine=(b.lines||[]).some(l=>l.stu===c.stu);c.status=mine?'linked':'claim';c.linkTo=mine?b.id:null;log('System',mine?`${c.id} closed: same money as ${b.id}, already posted.`:`${c.id}: ${b.id} is already allocated to another student. Conflict for the ops lead.`,c.id);toast(mine?`${c.id} is the same money as ${b.id}: closed, credited once.`:`Conflict: ${b.id} already belongs to another student. Ops lead decides.`);return}
+  const ids=b.note.match(/S10[1-4]/g)||[];
+  const conflict=(b.sug&&b.sug!==c.stu)||(ids.length&&!ids.includes(c.stu));
+  if(conflict){b.claimFor=c.stu;log('System',`${c.id}: bank reference matches ${b.id}, but ${b.sug||ids.join(', ')} is also linked to it. Not posted; ops decides.`,b.id);toast(`Match found, but another signal points to ${b.sug||ids[0]}. It becomes a suggestion only (rule 4).`);return}
+  post(b,[{stu:c.stu,amt:b.amount}],`claim ${c.id}: bank reference and amount match, no conflicting signal`,'System');
+  c.status='linked';c.linkTo=b.id;toast(`${b.id} posted to ${c.stu}. ${c.id} closed as the same money, credited once.`);
+}
+
+const A={
+  role:d=>{st.role=d.v;st.view=d.v==='ops'?'queue':d.v==='finance'?'home':'';st.sel=null;st.pform=null;st.top=true},
+  reset:()=>{seed();toast('Demo reset to the nine sample records.')},
+  tab:d=>{st.tab=d.v},
+  open:d=>{st.sel=d.id;st.view='detail';st.top=true},
+  back:()=>{st.view=st.role==='ops'?'queue':'home';st.sel=null;st.top=true},
+  stu:d=>{st.stu=d.v},pstu:d=>{st.pstu=d.v;st.pform=null},
+  modal:d=>{st.modal={type:d.v,no:d.no}},close:()=>{st.modal=null},
+  addline:d=>{st.form[d.id].lines.push({stu:'',amt:0})},
+  rmline:d=>{st.form[d.id].lines.splice(+d.i,1)},
+  called:d=>{const t=tx(d.id),f=st.form[t.id];t.called=true;f.reason=`Payer confirmed on ${t.sug}'s registered or guardian number that this payment is for ${t.sug}.`;log('Ops executive',`${t.id}: called ${t.sug}'s number on file; payer confirmed.`,t.id)},
+  link:d=>matchClaim(tx(d.id)),
+  confirmsplit:d=>{const t=tx(d.id);t.prev=t.status;t.status='approval';t.prop={lines:t.parsed,reason:'Read from the payment note; both IDs valid; parts add up to the total.',maker:'Ops executive'};log('Ops executive',`${t.id}: split confirmed and sent for approval.`,t.id);toast('Sent for approval. Switch to Finance to approve it.')},
+  approve:d=>{const t=tx(d.id);post(t,t.prop.lines,t.prev==='split'?'split from payment note, approved':'manual allocation, approved','Finance');log('Finance',`${t.id}: approved (maker: ${t.prop.maker}; checker: Finance).`,t.id);toast(`${t.id} approved and posted. Receipts issued.`)},
+  reject:d=>{const t=tx(d.id);t.status=t.prev;log('Finance',`${t.id}: rejected, more evidence needed. Back to operations.`,t.id);t.prop=null;toast(`${t.id} sent back to operations.`)},
+  verifycash:d=>{const t=tx(d.id),id='D'+st.seqX++,dep={id,kind:'bank',amount:t.amount,src:`Cash deposit for ${t.id}`,payer:'Cash via counsellor',note:'',utr:'DEP-'+t.id,age:0};st.txns.push(dep);log('Finance',`${t.id}: deposit found in bank data (${id}).`,t.id);post(dep,[{stu:t.stu,amt:t.amount}],'cash deposit verified by finance','Finance');t.status='cashdone';t.linkTo=id;toast(`Deposit verified. ${t.id} posted to ${t.stu} with a receipt.`)},
+  passed:d=>{const p=st.promises.find(p=>p.id===d.id);p.status='broken';st.alerts.unshift(`${p.stu} ${STU[p.stu].name}: promised ${fmt(p.amt)} for ${dday(p.date)} did not arrive. Counsellor asked to offer the monthly plan.`);log('System',`Promise ${p.id} broken: early-warning sent to counsellor for ${p.stu}.`,p.stu);toast('Promise marked broken: counsellor alerted to offer the monthly plan.')},
+  answer:d=>{const k=st.tickets.find(x=>x.id===d.id);k.status='Answered';log('Ops executive',`Ticket ${k.id} answered.`,k.id)},
+  pform:d=>{st.pform=st.pform===d.v?null:d.v},
+  plan:()=>{const s=st.pstu;st.plan[s]=!st.plan[s];chat(s,'you',st.plan[s]?'Switch to the monthly plan.':'Stop the monthly plan.');chat(s,'col',st.plan[s]?'Done: tuition as 12 × ₹10,000 by UPI AutoPay. Each debit is under ₹15,000, so no PIN each month.':'Monthly plan stopped. Instalments are due as before.');log('System',`${s}: monthly plan ${st.plan[s]?'on':'off'}.`,s)}
+};
+function chat(s,who,text){(st.chat[s]=st.chat[s]||[]).push({who,text})}
+const F={
+  alloc:f=>{const t=tx(f.dataset.id),fs=st.form[t.id],sum=fs.lines.reduce((s,l)=>s+(+l.amt||0),0);
+    const err=!fs.lines.every(l=>l.stu)?'Choose a student on every line.':sum!==t.amount?`Lines add up to ${fmt(sum)}; they must equal ${fmt(t.amount)}.`:!fs.reason.trim()?'Add the reason and evidence.':'';
+    if(err){fs.err=err;return}
+    t.prev=t.status;t.status='approval';t.prop={lines:fs.lines.map(l=>({stu:l.stu,amt:+l.amt})),reason:fs.reason,maker:'Ops executive'};fs.err='';
+    log('Ops executive',`${t.id}: proposed ${t.prop.lines.map(l=>l.stu+' '+fmt(l.amt)).join(' + ')}. Sent for approval.`,t.id);toast('Sent for approval. You can’t approve your own entry: switch to Finance.')},
+  cashstu:f=>{const t=tx(f.dataset.id),v=new FormData(f).get('stu');if(!v)return;t.stu=v;t.missing='Deposit';log('Ops executive',`${t.id}: counsellor's slip names ${v}.`,t.id)},
+  report:f=>{const v=Object.fromEntries(new FormData(f));const c={id:'C'+st.seqX++,kind:'claim',amount:+String(v.amt).replace(/\D/g,'')||0,src:v.shot&&v.shot.name?'Report with screenshot':'Report',payer:`${v.payer||'Not given'} (${v.rel})`,note:'',utr:String(v.utr).trim().toUpperCase(),age:0,stu:st.stu,date:v.date};
+    if(!c.utr||!c.amount){st.modal.err='Add the bank reference (UTR) and amount.';return}
+    c.status='claim';c.missing='Bank record';st.txns.push(c);st.modal=null;log(STU[st.stu].name,`${c.id}: payment reported for ${st.stu}, ${fmt(c.amount)}, ref ${c.utr}.`,c.id);matchClaim(c)},
+  mismatch:f=>{const v=Object.fromEntries(new FormData(f));if(!String(v.msg).trim()){st.modal.err='Tell us what looks wrong.';return}
+    const k={id:'T'+st.seqT++,stu:st.stu,line:v.line,msg:v.msg,status:'Open: reply within 2 working days'};st.tickets.push(k);st.modal=null;log(STU[st.stu].name,`Ticket ${k.id} raised on ${v.line}.`,k.id);toast(`Ticket ${k.id} raised. Operations reply within 2 working days.`)},
+  pay:f=>{const v=Object.fromEntries(new FormData(f)),s=st.pstu,amt=+String(v.amt).replace(/\D/g,'')||0;if(!amt)return;
+    const id='F'+st.seqF++,t={id,kind:'bank',amount:amt,src:`UPI to ${s}'s own payment address`,payer:v.name||'Parent',note:'',utr:'UTR-'+id,age:0};st.txns.push(t);
+    log('System',`${id}: arrived at ${s}'s personal payment address, so the student is known on arrival.`,id);post(t,[{stu:s,amt}],'personal payment address (FeePass)','System');
+    const r=st.receipts[st.receipts.length-1];chat(s,'you',`Paid ${fmt(amt)}`);chat(s,'col',`Received, thank you. Receipt ${r.no}: received from ${t.payer} on behalf of ${STU[s].name}.|${r.no}`);st.pform=null},
+  promise:f=>{const v=Object.fromEntries(new FormData(f)),s=st.pstu,amt=+String(v.amt).replace(/\D/g,'')||0;if(!amt||!v.date)return;
+    const p={id:'E'+st.seqX++,stu:s,amt,date:v.date,status:'open'};st.promises.push(p);chat(s,'you',`I’ll pay ${fmt(amt)} on ${dday(v.date)}.`);chat(s,'col','Noted. We’ll remind you the day before, and your promise helps us match the payment.');log('System',`${s}: Pay Promise ${p.id} for ${fmt(amt)} on ${dday(v.date)}; added to finance's expected payments.`,s);st.pform=null},
+  copayer:f=>{const n=new FormData(f).get('name');if(!n)return;const s=st.pstu;chat(s,'you',`Add ${n} as a co-payer.`);chat(s,'col',`We sent ${n} a secure pay link. They see only ${STU[s].name}’s dues, never your details.`);st.pform=null}
+};
+
+function nextDue(s){for(const c of COMPS){const b=c.amt-paid(s,c.k);if(b>0)return{...c,bal:b}}return null}
+function recon(){
+  const bank=st.txns.filter(t=>(t.kind==='bank'||t.kind==='reversal')&&t.status!=='duplicate');
+  const verified=bank.reduce((s,t)=>s+t.amount,0),allocated=st.alloc.reduce((s,a)=>s+a.amt,0);
+  const susp=bank.filter(t=>['suspense','split','approval'].includes(t.status));const suspense=susp.reduce((s,t)=>s+t.amount,0);
+  const unver=st.txns.filter(t=>['claim','cash'].includes(t.status)).reduce((s,t)=>s+t.amount,0);
+  return{verified,allocated,susp,suspense,diff:verified-allocated-suspense,unver};
+}
+const attention=()=>st.txns.filter(t=>['suspense','split','approval','claim','cash'].includes(t.status));
+function best(t){
+  if(t.status==='approval')return 'Proposed: '+t.prop.lines.map(l=>l.stu+' '+fmt(l.amt)).join(' + ');
+  if(t.status==='split')return t.parsed.map(l=>l.stu+' '+fmt(l.amt)).join(' + ')+' (from note)';
+  if(t.status==='suspense')return t.sug?`${t.sug} · name only`:'No candidate';
+  if(t.status==='claim')return `For ${t.stu} · check bank data`;
+  if(t.status==='cash')return t.stu?`For ${t.stu} · awaiting deposit`:'Student not recorded';return '';
+}
+
+function hint(){
+  const H={ops:'<b>Try:</b> open P2 and link it to claim P7 (same money), or confirm P6’s split. Then switch to Finance to approve.',
+    finance:'<b>Try:</b> approve what operations sent, verify P5’s cash deposit, and watch the reconciliation difference stay at ₹0.',
+    student:'<b>Try:</b> open a receipt or report a payment. As S104, report bank reference UTR-P9 for ₹25,000: it matches and posts. As S103 the same report only becomes a suggestion, because the payer’s name points to S104.',
+    parent:'<b>Try:</b> pay now (posts instantly through the student’s own payment address), or promise a date and find it in Finance under expected payments.'};
+  return `<div class="hint">${H[st.role]}</div>`;
+}
+function header(){
+  const R=[['ops','Operations'],['finance','Finance'],['student','Student'],['parent','Parent (FeePass)']];
+  return `<header class="top"><div class="brand">Fee reconciliation <span>prototype · sample data</span></div>
+  <nav class="roles" aria-label="View as">${R.map(([v,l])=>`<button data-act="role" data-v="${v}" aria-pressed="${st.role===v}">${l}</button>`).join('')}</nav>
+  <div class="row"><button data-act="modal" data-v="audit">Audit log (${st.audit.length})</button><button data-act="reset">Reset demo</button></div></header>`;
+}
+function queue(){
+  const att=attention(),done=st.txns.filter(t=>!att.includes(t)),r=recon();
+  const sum=f=>att.filter(f).reduce((s,t)=>s+t.amount,0),cnt=f=>att.filter(f).length;
+  const tiles=[['In suspense',t=>t.status==='suspense'],['Split to confirm',t=>t.status==='split'],['Awaiting checker',t=>t.status==='approval'],['Not yet money',t=>['claim','cash'].includes(t.status)]];
+  const tabs=[['attention',`Needs attention (${att.length})`],['auto',`Handled (${done.length})`],['tickets',`Student tickets (${st.tickets.length})`]];
+  let tbl='';
+  if(st.tab==='attention')tbl=att.length?`<table><thead><tr><th>Payment</th><th class="n">Amount</th><th>Payer / source</th><th>Age</th><th>Missing</th><th>Best match</th><th>Status</th><th></th></tr></thead><tbody>${att.map(t=>`<tr data-act="open" data-id="${t.id}"><td><b>${t.id}</b></td><td class="n">${fmt(t.amount)}</td><td>${esc(t.payer)}<br><span class="mute small">${esc(t.src)}</span></td><td>${t.age} d${t.age>=2?'<br><span class="pill warn">Overdue</span>':''}</td><td>${esc(t.missing||'')}</td><td>${esc(best(t))}</td><td>${pill(t.status)}</td><td><button data-act="open" data-id="${t.id}">Open</button></td></tr>`).join('')}</tbody></table>`:'<p>Nothing needs attention. Every rupee is matched.</p>';
+  if(st.tab==='auto')tbl=`<table><thead><tr><th>Payment</th><th class="n">Amount</th><th>Outcome</th><th>Status</th><th></th></tr></thead><tbody>${done.map(t=>`<tr data-act="open" data-id="${t.id}"><td><b>${t.id}</b></td><td class="n">${fmt(t.amount)}</td><td>${esc(t.status==='duplicate'?`Same bank reference as ${t.dupOf}`:t.status==='linked'?`Same money as ${t.linkTo}`:t.status==='cashdone'?`Deposit ${t.linkTo} posted to ${t.stu}`:t.status==='reversal'?`Reversal of ${t.ref}; credit note issued`:`${(t.lines||[]).map(l=>l.stu+' '+fmt(l.amt)).join(' + ')} · ${t.method}`)}</td><td>${pill(t.status)}</td><td><button data-act="open" data-id="${t.id}">Open</button></td></tr>`).join('')}</tbody></table>`;
+  if(st.tab==='tickets')tbl=st.tickets.length?`<table><thead><tr><th>Ticket</th><th>Student</th><th>About</th><th>Message</th><th>Status</th><th></th></tr></thead><tbody>${st.tickets.map(k=>`<tr><td>${k.id}</td><td>${k.stu}</td><td>${esc(k.line)}</td><td>${esc(k.msg)}</td><td>${esc(k.status)}</td><td>${k.status.startsWith('Open')?`<button data-act="answer" data-id="${k.id}">Mark answered</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">No tickets. Students raise them from their fee ledger.</p>';
+  return `<h2>Payments needing attention</h2><p class="mute" style="margin:-8px 0 0">Nothing on this screen changes a balance. Open a payment to act on it.</p>
+  <div class="tiles">${tiles.map(([l,f])=>`<div class="tile"><span class="mute small">${l}</span><b>${fmt(sum(f))}</b><span class="small">${cnt(f)} item${cnt(f)===1?'':'s'}</span></div>`).join('')}<div class="tile"><span class="mute small">Reconciliation difference</span><b>${fmt(r.diff)}</b><span class="small">${r.diff===0?'Balanced':'Investigate today'}</span></div></div>
+  <div class="tabs" role="tablist">${tabs.map(([v,l])=>`<button role="tab" data-act="tab" data-v="${v}" aria-pressed="${st.tab===v}" aria-selected="${st.tab===v}">${l}</button>`).join('')}</div>
+  <div class="card scroll">${tbl}</div>`;
+}
+function evidence(t){
+  const ver={bank:'Yes, bank-confirmed',reversal:'Yes, bank-confirmed',claim:'No: a screenshot is not proof',cash:'No: no deposit yet'}[t.kind];
+  return `<div class="card"><h3>Evidence</h3><dl class="kv"><dt>Source</dt><dd>${esc(t.src)}</dd><dt>Amount</dt><dd>${fmt(t.amount)}</dd><dt>Bank reference</dt><dd>${esc(t.utr||'—')}</dd><dt>Payer</dt><dd>${esc(t.payer)}</dd><dt>Payment note</dt><dd>${esc(t.note||'None')}</dd>${t.stu?`<dt>Student</dt><dd>${sname(t.stu)}</dd>`:''}<dt>Verified money</dt><dd><b>${ver}</b></dd></dl></div>`;
+}
+function related(t){
+  let h='';
+  if(t.status==='suspense'){
+    h+=`<div class="card"><h3>Possible match</h3>${t.sug?`<table><thead><tr><th>Student</th><th>Why suggested</th><th>Strength</th></tr></thead><tbody><tr><td>${sname(t.sug)}</td><td>Payer surname matches; no ID in the payment</td><td><span class="pill warn">Low · name only</span></td></tr></tbody></table>`:'<p class="mute">No candidate. Contact the payer through finance.</p>'}${t.claimFor?`<p class="small"><b>Also:</b> a claim from ${t.claimFor} quotes this bank reference. Conflicting signals, so nothing posted.</p>`:''}</div>`;
+    const cl=st.txns.find(c=>c.kind==='claim'&&c.status==='claim'&&c.utr===t.utr&&c.amount===t.amount);
+    if(cl)h+=`<div class="card"><h3>Related claim</h3><p>${cl.id}: ${sname(cl.stu)} reported ${fmt(cl.amount)} with the same bank reference. This is probably the same money.</p>${st.role==='ops'?`<button class="pri" data-act="link" data-id="${cl.id}">Link ${cl.id} and post</button>`:''}</div>`;
+    if(t.sug)h+=`<div class="card"><h3>Contact on file</h3><p class="small">Only numbers already registered for ${t.sug}, never details taken from the payment: student ••${STU[t.sug].reg}, guardian ••${STU[t.sug].guard}.</p>${st.role==='ops'?(t.called?'<p class="ok"><b>Call logged: payer confirmed.</b></p>':`<button data-act="called" data-id="${t.id}">Log call: payer confirmed</button>`):''}</div>`;
+  }
+  return h;
+}
+function action(t){
+  const isOps=st.role==='ops',isFin=st.role==='finance';
+  if(t.status==='suspense'){
+    if(!isOps)return `<div class="card"><h3>Allocate</h3><p class="mute">Operations proposes allocations; finance approves them.</p></div>`;
+    const fs=st.form[t.id]=st.form[t.id]||{lines:[{stu:t.sug||'',amt:t.amount}],reason:'',err:''};
+    const sum=fs.lines.reduce((s,l)=>s+(+l.amt||0),0);
+    return `<div class="card"><h3>Allocate</h3><form data-form="alloc" data-id="${t.id}">${fs.lines.map((l,i)=>`<div class="line"><label>Student<select data-l="${i}" data-f="stu"><option value="">Choose</option>${IDS.map(id=>`<option value="${id}"${l.stu===id?' selected':''}>${sname(id)}</option>`).join('')}</select></label><label>Amount (₹)<input data-l="${i}" data-f="amt" inputmode="numeric" value="${l.amt}"></label>${i?`<button type="button" data-act="rmline" data-id="${t.id}" data-i="${i}">Remove</button>`:'<span></span>'}</div>`).join('')}
+    <div class="row"><button type="button" data-act="addline" data-id="${t.id}">Add split line</button><span id="remain" class="${sum===t.amount?'ok':'warn'}"><b>Allocated ${fmt(sum)} of ${fmt(t.amount)}</b></span></div>
+    <label>Reason and evidence (required)<textarea data-f="reason">${esc(fs.reason)}</textarea></label>${fs.err?`<p class="err">${esc(fs.err)}</p>`:''}
+    <button class="pri" type="submit">Submit for approval</button><p class="small mute" style="margin:0">A different person approves. You can’t approve your own entry.</p></form></div>`;
+  }
+  if(t.status==='split')return `<div class="card"><h3>Confirm split</h3><table><thead><tr><th>Student</th><th class="n">Amount</th></tr></thead><tbody>${t.parsed.map(l=>`<tr><td>${sname(l.stu)}</td><td class="n">${fmt(l.amt)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="n"><b>${fmt(t.amount)}</b></td></tr></tbody></table>${isOps?`<p class="small">Both IDs are valid and the parts add up. Two receipts will reference one bank transaction.</p><button class="pri" data-act="confirmsplit" data-id="${t.id}">Confirm split for approval</button>`:'<p class="mute">Operations confirms; finance approves.</p>'}</div>`;
+  if(t.status==='approval')return `<div class="card"><h3>Waiting for a checker</h3><p>${t.prop.lines.map(l=>`${sname(l.stu)}: <b>${fmt(l.amt)}</b>`).join('<br>')}</p><p class="small"><b>Reason:</b> ${esc(t.prop.reason)}<br><b>Maker:</b> ${esc(t.prop.maker)}</p>${isFin?`<div class="row"><button class="pri" data-act="approve" data-id="${t.id}">Approve and post</button><button data-act="reject" data-id="${t.id}">Reject</button></div>`:'<button disabled>Approve (needs a different person)</button><p class="small mute">Switch to Finance to approve.</p>'}</div>`;
+  if(t.status==='claim')return `<div class="card"><h3>Claim, not money</h3><p class="small">The balance stays unchanged until a bank transaction with this reference and amount arrives. If another signal points to a different student, it becomes a suggestion only.</p>${isOps||st.role==='student'?`<button class="pri" data-act="link" data-id="${t.id}">Check bank data now</button>`:''}</div>`;
+  if(t.status==='cash'){
+    if(!t.stu&&isOps)return `<div class="card"><h3>Record the student</h3><form data-form="cashstu" data-id="${t.id}"><label>Student on the counsellor’s slip<select name="stu"><option value="">Choose</option>${IDS.map(id=>`<option value="${id}">${sname(id)}</option>`).join('')}</select></label><button class="pri" type="submit">Save</button></form><p class="small mute">The receipt is issued only after finance matches a bank deposit.</p></div>`;
+    return `<div class="card"><h3>Awaiting deposit</h3>${t.stu?`<p>For ${sname(t.stu)}. Acknowledgement slip issued; no receipt yet.</p>`:'<p>Operations must first record the student from the counsellor’s slip.</p>'}${isFin&&t.stu?`<button class="pri" data-act="verifycash" data-id="${t.id}">Match to bank deposit</button>`:isFin?'':'<p class="small mute">Finance verifies the deposit.</p>'}</div>`;
+  }
+  const recs=st.receipts.filter(r=>r.txn===t.id||(t.linkTo&&r.txn===t.linkTo));
+  return `<div class="card"><h3>Outcome</h3><p>${pill(t.status)} ${t.status==='duplicate'?`Same bank reference as ${t.dupOf}. Nothing posted, no second receipt.`:t.status==='linked'?`Same money as ${t.linkTo}; credited once.`:''}</p>${recs.length?`<ul class="log">${recs.map(r=>`<li><button class="link" data-act="modal" data-v="receipt" data-no="${r.no}">${r.no}</button> · ${sname(r.stu)} · ${fmt(r.amt)} · ${esc(r.status)}</li>`).join('')}</ul>`:''}</div>`;
+}
+function detail(){
+  const t=tx(st.sel),au=st.audit.filter(a=>a.ref===t.id||(t.linkTo&&a.ref===t.linkTo));
+  return `<button class="back" data-act="back">← Back</button><div><h2>${t.id} · ${fmt(t.amount)}</h2><p class="row" style="margin:8px 0 0">${pill(t.status)}<span class="mute">${esc(t.src)} · ${t.age} day${t.age===1?'':'s'} old</span></p></div>
+  <div class="grid2"><div class="col">${evidence(t)}${related(t)}</div><div class="col">${action(t)}<div class="card"><h3>Audit history</h3><ul class="log">${au.map(a=>`<li><time>${a.t}</time><b>${esc(a.who)}</b>: ${esc(a.text)}</li>`).join('')||'<li>No events.</li>'}</ul></div></div></div>`;
+}
+function finance(){
+  const r=recon(),appr=st.txns.filter(t=>t.status==='approval'),cash=st.txns.filter(t=>t.status==='cash');
+  return `<h2>Finance · today</h2><div class="grid2"><div class="col">
+  <div class="card"><h3>Daily reconciliation</h3><div class="recon"><div><span>Bank-verified money</span><b>${fmt(r.verified)}</b></div><div><span>Allocated to students</span><b>${fmt(r.allocated)}</b></div><div><span>In suspense (${r.susp.map(t=>t.id).join(', ')||'none'})</span><b>${fmt(r.suspense)}</b></div><div><span>Difference</span><b class="${r.diff===0?'ok':'warn'}">${fmt(r.diff)} · ${r.diff===0?'Balanced':'Investigate'}</b></div></div><p class="small mute">Claims and cash not yet verified: ${fmt(r.unver)}. They are in no balance and no total above.</p></div>
+  <div class="card"><h3>Approvals (${appr.length})</h3>${appr.length?`<table><tbody>${appr.map(t=>`<tr data-act="open" data-id="${t.id}"><td><b>${t.id}</b></td><td>${esc(best(t))}</td><td>${esc(t.prop.maker)}</td><td><button data-act="open" data-id="${t.id}">Review</button></td></tr>`).join('')}</tbody></table>`:'<p class="mute">Nothing to approve. Operations sends allocations here.</p>'}</div>
+  <div class="card"><h3>Cash to verify (${cash.length})</h3>${cash.length?`<table><tbody>${cash.map(t=>`<tr data-act="open" data-id="${t.id}"><td><b>${t.id}</b></td><td class="n">${fmt(t.amount)}</td><td>${t.stu?sname(t.stu):'Student not recorded yet'}</td><td><button data-act="open" data-id="${t.id}">Open</button></td></tr>`).join('')}</tbody></table>`:'<p class="mute">No cash waiting.</p>'}</div></div>
+  <div class="col"><div class="card"><h3>Expected payments (FeePass promises)</h3>${st.promises.length?`<table><thead><tr><th>Student</th><th class="n">Amount</th><th>Date</th><th>Status</th><th></th></tr></thead><tbody>${st.promises.map(p=>`<tr><td>${p.stu}</td><td class="n">${fmt(p.amt)}</td><td>${dday(p.date)}</td><td><span class="pill ${p.status==='kept'?'ok':p.status==='broken'?'warn':'info'}">${p.status==='open'?'Expected':p.status==='kept'?'Kept':'Broken'}</span></td><td>${p.status==='open'?`<button data-act="passed" data-id="${p.id}">Date passed (demo)</button>`:''}</td></tr>`).join('')}</tbody></table><p class="small mute">Expected this period: ${fmt(st.promises.filter(p=>p.status==='open').reduce((s,p)=>s+p.amt,0))}.</p>`:'<p class="mute">No promises yet. Make one from the Parent (FeePass) view.</p>'}</div>
+  <div class="card"><h3>Early warnings</h3>${st.alerts.length?`<ul class="log">${st.alerts.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>`:'<p class="mute">None. A broken promise appears here so a counsellor can offer the monthly plan before the student drops out.</p>'}</div></div></div>`;
+}
+function student(){
+  const s=st.stu,recs=st.receipts.filter(r=>r.stu===s),paidAll=COMPS.reduce((a,c)=>a+paid(s,c.k),0),credit=paid(s,'credit'),nd=nextDue(s);
+  const pend=st.txns.filter(t=>t.stu===s&&['claim','cash'].includes(t.status));
+  return `<div class="row">${IDS.map(id=>`<button data-act="stu" data-v="${id}" aria-pressed="${s===id}">${sname(id)}</button>`).join('')}</div>
+  <h2>Fee ledger · ${esc(STU[s].name)} (${s})</h2>
+  <div class="tiles"><div class="tile"><span class="mute small">Fees this year</span><b>${fmt(TOTAL)}</b></div><div class="tile"><span class="mute small">Verified paid</span><b>${fmt(paidAll+credit)}</b></div><div class="tile"><span class="mute small">Outstanding</span><b>${fmt(TOTAL-paidAll)}</b></div><div class="tile"><span class="mute small">Due now</span><b>${nd?fmt(nd.bal):'₹0'}</b><span class="small">${nd?esc(nd.label+' · '+nd.due):'All paid'}</span></div></div>
+  <div class="card scroll"><h3>Fees</h3><table><thead><tr><th>Component</th><th class="n">Amount</th><th>Due</th><th class="n">Paid (verified)</th><th class="n">Balance</th></tr></thead><tbody>${COMPS.map(c=>`<tr><td>${c.label}</td><td class="n">${fmt(c.amt)}</td><td>${c.due}</td><td class="n">${fmt(paid(s,c.k))}</td><td class="n"><b>${fmt(c.amt-paid(s,c.k))}</b></td></tr>`).join('')}${credit?`<tr><td>Unapplied credit</td><td></td><td></td><td class="n">${fmt(credit)}</td><td></td></tr>`:''}</tbody></table><p class="small mute">Due dates are illustrative.</p></div>
+  <div class="card scroll"><h3>Payments, receipts and reversals</h3>${recs.length?`<table><thead><tr><th>Document</th><th>Payment</th><th class="n">Amount</th><th>Status</th></tr></thead><tbody>${recs.map(r=>`<tr><td><button class="link" data-act="modal" data-v="receipt" data-no="${r.no}">${r.no}</button></td><td>${r.txn}</td><td class="n">${fmt(r.amt)}</td><td>${esc(r.status)}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">No verified payments yet.</p>'}</div>
+  <div class="card scroll"><h3>Pending · not in your balance yet</h3>${pend.length?`<table><thead><tr><th>Item</th><th class="n">Amount</th><th>Why pending</th></tr></thead><tbody>${pend.map(t=>`<tr><td>${t.id} · ${esc(t.src)}</td><td class="n">${fmt(t.amount)}</td><td>${t.kind==='cash'?'Waiting for the bank deposit':'Waiting for the bank record (we check each update for 3 days)'}</td></tr>`).join('')}</tbody></table>`:'<p class="mute">Nothing pending.</p>'}</div>
+  <div class="row"><button class="pri" data-act="modal" data-v="report">Report a payment</button><button data-act="modal" data-v="mismatch">Raise a mismatch</button></div>
+  ${st.tickets.filter(k=>k.stu===s).map(k=>`<p class="small">Ticket ${k.id} on ${esc(k.line)}: ${esc(k.status)}</p>`).join('')}`;
+}
+function qr(seed){let h=0;for(const ch of seed)h=(h*31+ch.charCodeAt(0))>>>0;let cells='';for(let y=0;y<9;y++)for(let x=0;x<9;x++){h=(h*1103515245+12345)>>>0;const corner=(x<3&&y<3)||(x>5&&y<3)||(x<3&&y>5);if(corner?!(x%2===1&&y%2===1&&!(x===1&&y===1)&&!(x===7&&y===1)&&!(x===1&&y===7)):h%3===0)cells+=`<rect x="${x}" y="${y}" width="1" height="1"/>`}return `<svg class="qr" viewBox="-1 -1 11 11" role="img" aria-label="Sample QR code for this student’s payment address"><rect x="-1" y="-1" width="11" height="11" fill="#fff"/><g fill="#121212">${cells}</g></svg>`}
+function parent(){
+  const s=st.pstu,nd=nextDue(s),plan=st.plan[s],due=nd?(plan&&nd.k!=='adm'?10000:nd.bal):0,msgs=st.chat[s]||[];
+  const pf={pay:`<form data-form="pay"><label>Amount (₹)<input name="amt" inputmode="numeric" value="${due}"></label><label>Your name, for the receipt<input name="name" value="Parent of ${esc(STU[s].name.split(' ')[0])}"></label><button class="pri" type="submit">Pay ${fmt(due)} by UPI</button></form>`,
+    promise:`<form data-form="promise"><label>Date<input type="date" name="date" required></label><label>Amount (₹)<input name="amt" inputmode="numeric" value="${due}"></label><button class="pri" type="submit">Promise this date</button></form>`,
+    copayer:`<form data-form="copayer"><label>Co-payer’s name<input name="name" required></label><button class="pri" type="submit">Share a pay link</button></form>`};
+  return `<div class="row">${IDS.map(id=>`<button data-act="pstu" data-v="${id}" aria-pressed="${s===id}">${sname(id)}</button>`).join('')}</div>
+  <div class="grid2"><div class="phone"><div class="phead"><b>College fees</b><small>Verified business · no login needed</small></div><div class="chat">
+  <div class="bub">Hi! Fees for <b>${esc(STU[s].name)} (${s})</b>.</div>
+  <div class="bub"><b>${nd?esc(nd.label):'All fees paid'}</b>${nd?` · ${fmt(due)}${plan&&nd.k!=='adm'?' (monthly plan)':''}<br>Due: ${esc(nd.due)}`:''}<div class="row" style="margin-top:10px">${qr(s)}<div class="small">Pay to ${s}’s own UPI ID:<div class="addr">${s.toLowerCase()}.fees@yourbank</div><span class="mute">Sample address</span></div></div>
+  <div class="row" style="margin-top:10px"><button class="pri" data-act="pform" data-v="pay"${nd?'':' disabled'}>Pay now</button><button data-act="pform" data-v="promise"${nd?'':' disabled'}>Promise a date</button><button data-act="plan">${plan?'Stop monthly plan':'Monthly plan'}</button><button data-act="pform" data-v="copayer">Add co-payer</button></div>${st.pform?`<div style="margin-top:12px">${pf[st.pform]}</div>`:''}</div>
+  ${msgs.map(m=>{const [txt,no]=m.text.split('|');return `<div class="bub ${m.who==='you'?'you':''}">${esc(txt)}${no?`<br><button class="link" data-act="modal" data-v="receipt" data-no="${no}">View receipt</button>`:''}</div>`}).join('')}</div></div>
+  <div class="card"><h3>What happens behind the card</h3><ul class="log"><li><b>Pay now</b> goes to the student’s own payment address, so the system knows the student on arrival. No matching, no queue.</li><li><b>Receipts</b> name the payer and the student, and go to whoever paid.</li><li><b>Promise a date</b> becomes an expected payment: a match signal, a reminder, a line in finance’s forecast, and an early warning if it breaks.</li><li><b>Monthly plan</b> splits tuition into 12 × ₹10,000 by UPI AutoPay; each debit is under ₹15,000, so no PIN each month.</li></ul></div></div>`;
+}
+function modal(){
+  const m=st.modal;if(!m)return '';let h='';
+  if(m.type==='receipt'){const r=st.receipts.find(x=>x.no===m.no);h=`<h3>${r.credit?'Credit note':'Receipt'} ${r.no}</h3><p>${r.credit?`Reverses part of an earlier payment for ${sname(r.stu)}.`:`Received from <b>${esc(r.payer)}</b> on behalf of <b>${sname(r.stu)}</b>.`}</p><dl class="kv"><dt>Amount</dt><dd><b>${fmt(r.amt)}</b></dd><dt>Payment</dt><dd>${r.txn} · ref ${esc(r.ref)}</dd><dt>Applied to</dt><dd>${r.parts.map(p=>`${p.k==='credit'?'Unapplied credit':COMPS.find(c=>c.k===p.k).label}: ${fmt(p.amt)}`).join('<br>')||'—'}</dd><dt>How matched</dt><dd>${esc(r.method)}</dd><dt>Status</dt><dd>${esc(r.status)}</dd></dl><p class="small mute">Receipts are never edited. A correction cancels and reissues; a reversal adds a credit note.</p>`}
+  if(m.type==='report')h=`<h3>Report a payment for ${sname(st.stu)}</h3><form data-form="report"><label>Bank reference (UTR)<input name="utr" placeholder="e.g. UTR-P9" required></label><label>Amount (₹)<input name="amt" inputmode="numeric" required></label><label>Date paid<input type="date" name="date"></label><label>Payer’s name<input name="payer"></label><label>Payer is<select name="rel"><option>Parent</option><option>Guardian</option><option>Self</option><option>Relative</option><option>Friend</option><option>Other</option></select></label><label>Screenshot (optional)<input type="file" name="shot" accept="image/*"></label><p class="small mute" style="margin:0">A screenshot helps us find the payment. It is not proof: your balance changes only when the bank confirms it.</p>${m.err?`<p class="err">${esc(m.err)}</p>`:''}<button class="pri" type="submit">Submit report</button></form>`;
+  if(m.type==='mismatch'){const recs=st.receipts.filter(r=>r.stu===st.stu);h=`<h3>Raise a mismatch</h3><form data-form="mismatch"><label>What is it about?<select name="line"><option>A payment is missing</option>${recs.map(r=>`<option>${r.no} · ${fmt(r.amt)}</option>`).join('')}<option>A fee amount looks wrong</option></select></label><label>What looks wrong?<textarea name="msg" required></textarea></label>${m.err?`<p class="err">${esc(m.err)}</p>`:''}<button class="pri" type="submit">Send to operations</button></form>`}
+  if(m.type==='audit')h=`<h3>Audit log</h3><p class="small mute">Every event, newest first. Entries are never edited or deleted.</p><ul class="log">${st.audit.map(a=>`<li><time>${a.t}</time><b>${esc(a.who)}</b>: ${esc(a.text)}</li>`).join('')}</ul>`;
+  return `<div class="mask" data-act="maskclose"><div class="sheet" role="dialog" aria-modal="true">${h}<button data-act="close">Close</button></div></div>`;
+}
+function render(){
+  const y=st.top?0:scrollY;st.top=false;let body='';
+  if(st.view==='detail'&&st.sel)body=detail();else if(st.role==='ops')body=queue();else if(st.role==='finance')body=finance();else if(st.role==='student')body=student();else body=parent();
+  document.getElementById('app').innerHTML=header()+hint()+`<main>${body}</main>`+modal()+(st.toast?`<div class="toast" role="status">${esc(st.toast)}</div>`:'');
+  scrollTo(0,y);
+}
+document.addEventListener('click',e=>{
+  if(e.target.classList&&e.target.classList.contains('mask')){st.modal=null;render();return}
+  const b=e.target.closest('[data-act]');if(!b||b.dataset.act==='maskclose')return;
+  const f=A[b.dataset.act];if(f){f(b.dataset);render()}
+});
+document.addEventListener('submit',e=>{e.preventDefault();const f=F[e.target.dataset.form];if(f){f(e.target);render()}});
+const onField=e=>{const el=e.target,fm=el.closest('form[data-form="alloc"]');if(!fm||!el.dataset.f)return;const fs=st.form[fm.dataset.id];
+  if(el.dataset.f==='reason')fs.reason=el.value;else fs.lines[+el.dataset.l][el.dataset.f]=el.dataset.f==='amt'?(+el.value.replace(/\D/g,'')||0):el.value;
+  const t=tx(fm.dataset.id),sum=fs.lines.reduce((s,l)=>s+(+l.amt||0),0),r=document.getElementById('remain');if(r){r.className=sum===t.amount?'ok':'warn';r.innerHTML=`<b>Allocated ${fmt(sum)} of ${fmt(t.amount)}</b>`}};
+document.addEventListener('input',onField);document.addEventListener('change',onField);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&st.modal){st.modal=null;render()}});
+seed();render();
+}
+</script>
+</body>
+</html>
